@@ -1,13 +1,33 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { generateMockPriceData } from '@/lib/coingecko';
+import { fetchMarketDataForMints } from '@/lib/market';
+import { ChartDataPoint } from '@/lib/types';
 
-// Mock price mapping for popular tokens (in production, use CoinGecko API)
-const MOCK_PRICES: Record<string, number> = {
-  'So11111111111111111111111111111111111111112': 142.34, // SOL
-  'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v': 1.00,  // USDC
-  'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB': 1.00,  // USDT
-  'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263': 3.45,  // BONK (scaled)
-};
+const MAX_POINTS = 500;
+const SERIES_CACHE = new Map<string, ChartDataPoint[]>();
+
+function getTargetPoints(days: number) {
+  if (days <= 1) return 120;
+  if (days <= 7) return 220;
+  if (days <= 30) return 320;
+  return 420;
+}
+
+function seedSeries(days: number, startPrice: number): ChartDataPoint[] {
+  const points = getTargetPoints(days);
+  const intervalMs = (days * 24 * 60 * 60 * 1000) / points;
+  const now = Date.now();
+  const series: ChartDataPoint[] = [];
+  let price = startPrice || 0;
+
+  for (let i = points; i >= 1; i--) {
+    const timestamp = now - i * intervalMs;
+    const drift = (Math.random() - 0.5) * 0.01;
+    price = Math.max(0, price * (1 + drift));
+    series.push({ timestamp, price });
+  }
+
+  return series;
+}
 
 export async function GET(
   request: NextRequest,
@@ -18,24 +38,32 @@ export async function GET(
   const mint = params.mint;
 
   try {
-    // In production, fetch from CoinGecko:
-    // const coingeckoId = await getCoingeckoId(mint);
-    // const data = await fetchPriceHistory(coingeckoId, days);
-    
-    // For MVP/demo, generate mock data
-    const basePrice = MOCK_PRICES[mint] || 100;
-    const mockData = generateMockPriceData(days, basePrice);
+    const marketMap = await fetchMarketDataForMints([mint]);
+    const livePrice = marketMap[mint]?.price || 0;
+
+    let series = SERIES_CACHE.get(mint);
+    if (!series || series.length === 0) {
+      series = seedSeries(days, livePrice);
+    }
+
+    series.push({ timestamp: Date.now(), price: livePrice });
+
+    if (series.length > MAX_POINTS) {
+      series = series.slice(series.length - MAX_POINTS);
+    }
+
+    SERIES_CACHE.set(mint, series);
+
+    const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
+    const filtered = series.filter((point) => point.timestamp >= cutoff);
 
     return NextResponse.json({
       mint,
       days,
-      data: mockData,
+      data: filtered,
     });
   } catch (error) {
     console.error('Error fetching price data:', error);
-    return NextResponse.json(
-      { error: 'Failed to fetch price data' },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: 'Failed to fetch price data' }, { status: 500 });
   }
 }

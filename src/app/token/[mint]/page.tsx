@@ -7,44 +7,71 @@ import Image from 'next/image';
 import { ArrowLeft, Copy, ExternalLink } from 'lucide-react';
 import PriceChart from '@/components/PriceChart';
 import LoadingSpinner from '@/components/LoadingSpinner';
-import { Token, ChartDataPoint } from '@/lib/types';
-import { shortenAddress } from '@/lib/solana';
+import { Token, ChartDataPoint, TokenMarketData } from '@/lib/types';
+import { formatCurrency, formatNumber, formatPercentage, shortenAddress } from '@/lib/format';
 
 export default function TokenDetailPage() {
   const params = useParams();
   const mint = params.mint as string;
-  
+
   const [token, setToken] = useState<Token | null>(null);
+  const [market, setMarket] = useState<TokenMarketData | null>(null);
   const [priceData, setPriceData] = useState<ChartDataPoint[]>([]);
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
   const [selectedTimeframe, setSelectedTimeframe] = useState('7');
 
   useEffect(() => {
+    let alive = true;
+
     async function fetchTokenData() {
       try {
         setLoading(true);
 
-        // Fetch token metadata
         const tokenRes = await fetch(`/api/tokens/${mint}`);
         if (!tokenRes.ok) {
           throw new Error('Token not found');
         }
         const tokenData = await tokenRes.json();
-        setToken(tokenData);
 
-        // Fetch price history
+        const marketRes = await fetch(`/api/market?mints=${mint}`);
+        const marketJson = await marketRes.json();
+
         const priceRes = await fetch(`/api/price/${mint}?days=${selectedTimeframe}`);
         const priceJson = await priceRes.json();
-        setPriceData(priceJson.data);
+
+        if (!alive) return;
+        setToken(tokenData);
+        setMarket(marketJson.market?.[mint] || null);
+        setPriceData(priceJson.data || []);
       } catch (error) {
         console.error('Error fetching token data:', error);
       } finally {
-        setLoading(false);
+        if (alive) setLoading(false);
       }
     }
 
     fetchTokenData();
+
+    const interval = setInterval(async () => {
+      try {
+        const marketRes = await fetch(`/api/market?mints=${mint}`);
+        const marketJson = await marketRes.json();
+        const priceRes = await fetch(`/api/price/${mint}?days=${selectedTimeframe}`);
+        const priceJson = await priceRes.json();
+
+        if (!alive) return;
+        setMarket(marketJson.market?.[mint] || null);
+        setPriceData(priceJson.data || []);
+      } catch (error) {
+        console.error('Error refreshing live data:', error);
+      }
+    }, 20000);
+
+    return () => {
+      alive = false;
+      clearInterval(interval);
+    };
   }, [mint, selectedTimeframe]);
 
   const copyAddress = () => {
@@ -74,16 +101,9 @@ export default function TokenDetailPage() {
     );
   }
 
-  // Mock additional data
-  const mockPrice = priceData[priceData.length - 1]?.price || 0;
-  const mockChange = ((Math.random() - 0.5) * 20).toFixed(2);
-
   return (
     <div className="max-w-6xl mx-auto p-6">
-      <Link
-        href="/"
-        className="inline-flex items-center gap-2 text-blue-600 hover:text-blue-800 mb-6"
-      >
+      <Link href="/" className="inline-flex items-center gap-2 text-blue-600 hover:text-blue-800 mb-6">
         <ArrowLeft size={20} />
         Back to tokens
       </Link>
@@ -103,9 +123,7 @@ export default function TokenDetailPage() {
             />
           ) : (
             <div className="w-16 h-16 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center">
-              <span className="text-white font-bold text-2xl">
-                {token.symbol.charAt(0)}
-              </span>
+              <span className="text-white font-bold text-2xl">{token.symbol.charAt(0)}</span>
             </div>
           )}
           <div className="flex-1">
@@ -113,14 +131,8 @@ export default function TokenDetailPage() {
               {token.name} ({token.symbol})
             </h1>
             <div className="flex items-center gap-2 text-sm text-gray-500 mb-2">
-              <code className="bg-gray-100 px-2 py-1 rounded font-mono">
-                {shortenAddress(mint, 8)}
-              </code>
-              <button
-                onClick={copyAddress}
-                className="p-1 hover:bg-gray-100 rounded transition-colors"
-                title="Copy address"
-              >
+              <code className="bg-gray-100 px-2 py-1 rounded font-mono">{shortenAddress(mint, 8)}</code>
+              <button onClick={copyAddress} className="p-1 hover:bg-gray-100 rounded transition-colors" title="Copy address">
                 <Copy size={16} />
               </button>
               {copied && <span className="text-green-600 text-xs">Copied!</span>}
@@ -134,31 +146,27 @@ export default function TokenDetailPage() {
                 <ExternalLink size={16} />
               </a>
             </div>
-            {token.tags && token.tags.length > 0 && (
-              <div className="flex flex-wrap gap-2">
-                {token.tags.map((tag) => (
-                  <span
-                    key={tag}
-                    className="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded"
-                  >
-                    {tag}
-                  </span>
-                ))}
-              </div>
-            )}
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-6">
+        <div className="grid grid-cols-1 sm:grid-cols-5 gap-4 mt-6">
           <div>
             <p className="text-sm text-gray-500">Price</p>
-            <p className="text-2xl font-bold text-gray-900">${mockPrice.toFixed(2)}</p>
+            <p className="text-2xl font-bold text-gray-900">{market ? formatCurrency(market.price) : '—'}</p>
           </div>
           <div>
             <p className="text-sm text-gray-500">24h Change</p>
-            <p className={`text-2xl font-bold ${parseFloat(mockChange) >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-              {parseFloat(mockChange) >= 0 ? '+' : ''}{mockChange}%
+            <p className={`text-2xl font-bold ${market && market.priceChange24h >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+              {market ? formatPercentage(market.priceChange24h) : '—'}
             </p>
+          </div>
+          <div>
+            <p className="text-sm text-gray-500">Market Cap</p>
+            <p className="text-2xl font-bold text-gray-900">{market?.marketCap ? `$${formatNumber(market.marketCap)}` : '—'}</p>
+          </div>
+          <div>
+            <p className="text-sm text-gray-500">FDV</p>
+            <p className="text-2xl font-bold text-gray-900">{market?.fdv ? `$${formatNumber(market.fdv)}` : '—'}</p>
           </div>
           <div>
             <p className="text-sm text-gray-500">Decimals</p>
@@ -183,9 +191,9 @@ export default function TokenDetailPage() {
         ))}
       </div>
 
-      <PriceChart 
-        data={priceData} 
-        timeframe={selectedTimeframe === '1' ? '1D' : selectedTimeframe === '7' ? '7D' : selectedTimeframe === '30' ? '30D' : '1Y'} 
+      <PriceChart
+        data={priceData}
+        timeframe={selectedTimeframe === '1' ? '1D' : selectedTimeframe === '7' ? '7D' : selectedTimeframe === '30' ? '30D' : '1Y'}
       />
     </div>
   );

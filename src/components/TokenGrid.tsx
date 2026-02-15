@@ -1,11 +1,11 @@
 'use client';
 
-import { Token } from '@/lib/types';
+import { TokenWithPrice } from '@/lib/types';
 import TokenCard from './TokenCard';
 import LoadingSpinner from './LoadingSpinner';
 
 interface TokenGridProps {
-  tokens: Token[];
+  tokens: TokenWithPrice[];
   loading?: boolean;
 }
 
@@ -22,7 +22,7 @@ export default function TokenGrid({ tokens, loading }: TokenGridProps) {
     return (
       <div className="text-center py-12 text-gray-500">
         <p className="text-lg">No tokens found.</p>
-        <p className="text-sm mt-2">Try adjusting your search or filters.</p>
+        <p className="text-sm mt-2">Try adjusting your search query.</p>
       </div>
     );
   }
