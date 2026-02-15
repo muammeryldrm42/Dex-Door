@@ -1,22 +1,20 @@
 import { render, screen } from '@testing-library/react';
 import TokenGrid from '@/components/TokenGrid';
-import { Token } from '@/lib/types';
+import { TokenWithPrice } from '@/lib/types';
 
-const mockTokens: Token[] = [
+const mockTokens: TokenWithPrice[] = [
   {
     mint: 'So11111111111111111111111111111111111111112',
     symbol: 'SOL',
     name: 'Solana',
     decimals: 9,
     logoURI: 'https://example.com/sol.png',
-    tags: ['verified'],
   },
   {
     mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
     symbol: 'USDC',
     name: 'USD Coin',
     decimals: 6,
-    tags: ['stablecoin'],
   },
 ];
 

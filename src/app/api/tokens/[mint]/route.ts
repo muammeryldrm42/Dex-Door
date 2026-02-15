@@ -9,37 +9,27 @@ export async function GET(
   const mint = params.mint;
 
   try {
-    // Fetch token list
-    const response = await fetch(TOKEN_LIST_URL);
+    const response = await fetch(TOKEN_LIST_URL, {
+      next: { revalidate: 3600 },
+    });
     const data = await response.json();
-    
-    // Find token by mint address
-    const token = data.tokens.find(
-      (t: any) => t.address === mint && t.chainId === 101
-    );
+
+    const token = data.tokens.find((t: any) => t.address === mint && t.chainId === 101);
 
     if (!token) {
-      return NextResponse.json(
-        { error: 'Token not found' },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: 'Token not found' }, { status: 404 });
     }
 
-    // Return token details
     return NextResponse.json({
       mint: token.address,
       symbol: token.symbol,
       name: token.name,
       decimals: token.decimals,
       logoURI: token.logoURI,
-      tags: token.tags || [],
       extensions: token.extensions,
     });
   } catch (error) {
     console.error('Error fetching token details:', error);
-    return NextResponse.json(
-      { error: 'Failed to fetch token details' },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: 'Failed to fetch token details' }, { status: 500 });
   }
 }

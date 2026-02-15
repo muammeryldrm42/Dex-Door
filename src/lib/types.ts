@@ -1,24 +1,29 @@
 export interface Token {
-  mint: string;           // Contract address
-  symbol: string;         // e.g., "SOL"
-  name: string;           // e.g., "Solana"
-  decimals: number;       // e.g., 9
-  logoURI?: string;       // Image URL
-  tags?: string[];        // ["verified", "stablecoin"]
+  mint: string;
+  symbol: string;
+  name: string;
+  decimals: number;
+  logoURI?: string;
   extensions?: {
-    coingeckoId?: string; // For price API
+    coingeckoId?: string;
   };
 }
 
-export interface TokenWithPrice extends Token {
-  price: number;          // Current USD price
-  priceChange24h: number; // Percentage change
+export interface TokenMarketData {
+  price: number;
+  priceChange24h: number;
   marketCap?: number;
+  fdv?: number;
   volume24h?: number;
+  updatedAt: number;
+}
+
+export interface TokenWithPrice extends Token {
+  market?: TokenMarketData;
 }
 
 export interface ChartDataPoint {
-  timestamp: number;      // Unix milliseconds
+  timestamp: number;
   price: number;
   volume?: number;
 }

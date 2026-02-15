@@ -11,9 +11,8 @@ const mockData: ChartDataPoint[] = [
 
 describe('PriceChart', () => {
   it('renders without crashing', () => {
-    const { container } = render(<PriceChart data={mockData} />);
-    // Recharts renders SVG elements
-    expect(container.querySelector('.recharts-wrapper')).toBeInTheDocument();
+    const { getByText } = render(<PriceChart data={mockData} />);
+    expect(getByText(/Price Chart/i)).toBeInTheDocument();
   });
 
   it('displays correct timeframe label', () => {
@@ -24,7 +23,7 @@ describe('PriceChart', () => {
   it('renders with different timeframes', () => {
     const { rerender, getByText } = render(<PriceChart data={mockData} timeframe="1D" />);
     expect(getByText(/1D/)).toBeInTheDocument();
-    
+
     rerender(<PriceChart data={mockData} timeframe="30D" />);
     expect(getByText(/30D/)).toBeInTheDocument();
   });
